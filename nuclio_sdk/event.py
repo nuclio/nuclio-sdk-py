@@ -38,6 +38,23 @@ class _EventDeserializer(object):
         return body
 
     @staticmethod
+    def _auth_info_from_parsed_data(auth_info_data):
+        # older processors do not send auth_info, and unauthenticated events carry null
+        if not auth_info_data:
+            return None
+
+        def _to_str(value):
+            return value.decode("utf-8") if isinstance(value, bytes) else value
+
+        auth_info_data = {
+            _to_str(key): _to_str(value) for key, value in auth_info_data.items()
+        }
+        return AuthInfo(
+            issuer=auth_info_data.get("issuer"),
+            identity=auth_info_data.get("identity"),
+        )
+
+    @staticmethod
     def _from_parsed_data(parsed_data, body):
         trigger = TriggerInfo(
             parsed_data["trigger"]["kind"], parsed_data["trigger"]["name"]
@@ -61,6 +78,9 @@ class _EventDeserializer(object):
             version=parsed_data["version"],
             offset=parsed_data.get("offset", 0),
             topic=parsed_data.get("topic"),
+            auth_info=_EventDeserializer._auth_info_from_parsed_data(
+                parsed_data.get("auth_info")
+            ),
         )
 
     @staticmethod
@@ -87,6 +107,9 @@ class _EventDeserializer(object):
             version=parsed_data[b"version"],
             offset=parsed_data.get(b"offset", 0),
             topic=parsed_data.get(b"topic"),
+            auth_info=_EventDeserializer._auth_info_from_parsed_data(
+                parsed_data.get(b"auth_info")
+            ),
         )
 
     @staticmethod
@@ -159,6 +182,14 @@ class TriggerInfo(object):
         self.name = name
 
 
+class AuthInfo(object):
+    """The verified identity of the caller, set by the platform after it authenticated the request"""
+
+    def __init__(self, issuer=None, identity=None):
+        self.issuer = issuer
+        self.identity = identity
+
+
 class Event(object):
     def __init__(
         self,
@@ -181,6 +212,7 @@ class Event(object):
         last_in_batch=None,
         offset=None,
         topic=None,
+        auth_info=None,
     ):
         self.body = body
         self.content_type = content_type
@@ -201,6 +233,7 @@ class Event(object):
         self.last_in_batch = last_in_batch or False
         self.offset = offset or 0
         self.topic = topic
+        self.auth_info = auth_info
 
     def to_json(self):
         obj = {}
@@ -212,6 +245,12 @@ class Event(object):
             "kind": self.trigger.kind,
             "name": self.trigger.name,
         }
+
+        obj["auth_info"] = (
+            {"issuer": self.auth_info.issuer, "identity": self.auth_info.identity}
+            if self.auth_info
+            else None
+        )
 
         # serialize it if is a datetime object
         if isinstance(self.timestamp, datetime.datetime):
