@@ -92,6 +92,31 @@ class TestEvent:
         self.assertEqual(request_body, serialized_event.body)
         self.assertEqual(topic, serialized_event.topic)
 
+    def test_event_auth_info_defaults_to_none(self):
+        serialized_event = self._deserialize_event(nuclio_sdk.Event(body="body"))
+        self.assertIsNone(serialized_event.auth_info)
+
+    def test_event_auth_info(self):
+        event = nuclio_sdk.Event(
+            body="body",
+            auth_info=nuclio_sdk.AuthInfo(issuer="issuer-a", identity="alice"),
+        )
+        serialized_event = self._deserialize_event(event)
+        self.assertEqual(serialized_event.auth_info.issuer, "issuer-a")
+        self.assertEqual(serialized_event.auth_info.identity, "alice")
+
+    def test_batch_auth_info(self):
+        event_batch = [
+            nuclio_sdk.Event(
+                body="body-1",
+                auth_info=nuclio_sdk.AuthInfo(issuer="issuer-a", identity="alice"),
+            ),
+            nuclio_sdk.Event(body="body-2"),
+        ]
+        serialized_event_batch = self._deserialize_event(event_batch)
+        self.assertEqual(serialized_event_batch[0].auth_info.identity, "alice")
+        self.assertIsNone(serialized_event_batch[1].auth_info)
+
     def test_print_event(self):
         """
         Test that printing an event doesn't raise an exception
